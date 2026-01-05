@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>High-Res Pixel Girls</title>
+    <style>
+        :root { --main-pink: #ff0077; --bg-dark: #050512; }
+        body { background: var(--bg-dark); color: #fff; font-family: sans-serif; text-align: center; margin: 0; padding: 10px; }
+        .area { background: #111125; padding: 15px; border-radius: 20px; border: 2px solid var(--main-pink); margin-bottom: 15px; box-shadow: 0 0 20px rgba(255,0,119,0.3); }
+        .money-box { background: rgba(0,212,255,0.1); padding: 8px 25px; border-radius: 50px; border: 1px solid #00d4ff; display: inline-block; margin-bottom: 10px; color: #00d4ff; font-weight: bold; }
+        
+        /* 64x64相当の密度を表現するためのSVG設定 */
+        .pixel-svg { shape-rendering: crispEdges; width: 100px; height: 100px; display: block; margin: 0 auto; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.5)); }
+
+        .char-card { width: 110px; padding: 10px; border-radius: 15px; background: #1a1a35; border: 2px solid #333; display: inline-block; margin: 5px; cursor: pointer; transition: 0.3s; position: relative; }
+        .char-card.selected { border-color: #00ff88; transform: translateY(-10px); box-shadow: 0 10px 25px rgba(0,255,136,0.5); }
+        .char-card.ssr { border-color: #ffcc00; box-shadow: 0 0 15px rgba(255,204,0,0.4); }
+
+        .btn { background: var(--main-pink); border: none; color: white; padding: 12px 24px; border-radius: 50px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 0 #b30054; }
+        .btn:disabled { background: #444; box-shadow: 0 4px 0 #222; color: #888; }
+        
+        #party-slots { display: flex; justify-content: center; gap: 10px; min-height: 140px; padding: 10px; background: rgba(0,0,0,0.4); border-radius: 15px; margin: 10px 0; border: 1px dashed #555; }
+        .stat-text { font-size: 14px; color: #ffcc00; font-weight: bold; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="area" style="border-color:#00d4ff">
+        <div class="money-box">💎 CRYSTAL: <span id="money">2000</span></div><br>
+        <button class="btn" style="background:#00d4ff; color:#000; box-shadow: 0 4px 0 #0099cc;" id="trainBtn" onclick="earnMoney()">✨ 修行で稼ぐ (+200G)</button>
+    </div>
+    
+    <div class="area">
+        <div id="bossName" style="color:#ff4444; font-size:22px; font-weight:bold;">四天王：風の騎士</div>
+        <div id="bossVisual" style="margin:10px auto;"></div>
+        <div style="font-size:18px; font-weight:bold;">BOSS POWER: <span id="bossAtk" style="color:#ff4444;">250</span></div>
+        
+        <div style="margin:15px 0 5px; color:#00ff88; font-weight:bold;">選抜パーティ (合計ATK: <span id="totalAtk">0</span>)</div>
+        <div id="party-slots"></div>
+        
+        <button class="btn" id="battleBtn" onclick="startBattle()" style="width:90%;" disabled>⚔️ 出撃する！ ⚔️</button>
+    </div>
+
+    <div class="area" style="border-color:#ffcc00">
+        <button class="btn" onclick="gacha(1)">召喚 (100G)</button>
+        <button class="btn" onclick="gacha(10)" style="background:#ffcc00; color:#000; box-shadow: 0 4px 0 #ccaa00;">10連 (1000G)</button>
+        <div id="result"></div>
+    </div>
+
+    <h3 style="color:var(--main-pink)">仲間の女の子たち</h3>
+    <div id="partyList"></div>
+
+<script>
+    let money = 2000, bossStep = 0, myGirls = [], selectedIds = [];
+    const bosses = [
+        { name: "風の騎士", atk: 250, color: "#44ff88" },
+        { name: "地の巨兵", atk: 600, color: "#aa6622" },
+        { name: "闇の魔導師", atk: 1500, color: "#8800ff" },
+        { name: "終焉の魔王", atk: 4500, color: "#f00" }
+    ];
+
+    const fNames = ["結衣", "陽葵", "凛", "芽依", "紬", "莉子", "葵", "栞", "杏", "美月"];
+    const lNames = ["佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "山本", "中村", "小林", "加藤"];
+
+    // 64x64相当の密度を持つSVGドット絵生成関数
+    function drawHighResGirl(hair, eye, isSSR) {
+        const h_dark = `hsl(${parseInt(hair.split(',')[0].slice(4))}, 50%, 30%)`; // 影用
+        return `
+            <svg viewBox="0 0 64 64" class="pixel-svg">
+                <rect x="12" y="16" width="40" height="36" fill="${hair}" />
+                <rect x="10" y="24" width="44" height="24" fill="${h_dark}" />
+                <rect x="22" y="44" width="20" height="16" fill="#fff" />
+                <rect x="18" y="48" width="28" height="12" fill="#fff" />
+                <rect x="20" y="46" width="24" height="2" fill="${isSSR ? '#ffcc00' : '#ff0077'}" />
+                <rect x="18" y="14" width="28" height="32" fill="#ffe0bd" />
+                <rect x="18" y="42" width="28" height="4" fill="rgba(0,0,0,0.1)" /> <rect x="22" y="28" width="8" height="10" fill="#fff" /> <rect x="34" y="28" width="8" height="10" fill="#fff" />
+                <rect x="23" y="29" width="6" height="8" fill="${eye}" /> <rect x="35" y="29" width="6" height="8" fill="${eye}" />
+                <rect x="23" y="29" width="3" height="3" fill="#fff" /> <rect x="35" y="29" width="3" height="3" fill="#fff" />
+                <rect x="26" y="34" width="2" height="2" fill="#fff" opacity="0.6" /> <rect x="38" y="34" width="2" height="2" fill="#fff" opacity="0.6" />
+                <rect x="20" y="38" width="4" height="2" fill="#ffb2b2" opacity="0.7" />
+                <rect x="40" y="38" width="4" height="2" fill="#ffb2b2" opacity="0.7" />
+                <rect x="16" y="12" width="32" height="14" fill="${hair}" />
+                <rect x="16" y="26" width="4" height="12" fill="${hair}" /> <rect x="44" y="26" width="4" height="12" fill="${hair}" />
+                <rect x="24" y="14" width="16" height="2" fill="rgba(255,255,255,0.3)" /> </svg>
+        `;
+    }
+
+    function earnMoney() {
+        money += 200; updateUI();
+        const b = document.getElementById("trainBtn");
+        b.disabled = true; b.innerText = "休息中...";
+        setTimeout(() => { b.disabled = false; b.innerText = "✨ 修行で稼ぐ (+200G)"; }, 800);
+    }
+
+    function generateChar() {
+        const isSSR = Math.random() < 0.05;
+        const name = lNames[Math.floor(Math.random()*10)] + " " + fNames[Math.floor(Math.random()*10)];
+        if(isSSR) {
+            const types = [
+                {n:"蒼穹のルナ", c:"#3344ff", e:"#00ffff", b:600},
+                {n:"黄金のヒカリ", c:"#ffcc00", e:"#ff6600", b:600},
+                {n:"紅蓮のカレン", c:"#ee2222", e:"#ff9999", b:600}
+            ];
+            const t = types[Math.floor(Math.random()*3)];
+            return { name: t.n, rarity:"SSR", atk: t.b + Math.floor(Math.random()*400), color: t.c, eye: t.e, id: Math.random() };
+        }
+        return { 
+            name: name, rarity:"N", atk: 80 + Math.floor(Math.random()*250), 
+            color: `hsl(${Math.random()*360}, 60%, 50%)`, eye: "#333", id: Math.random() 
+        };
+    }
+
+    function gacha(count) {
+        if(money < count * 100) return alert("お金がないよ！修行しよう。");
+        money -= count * 100;
+        for(let i=0; i<count; i++) myGirls.push(generateChar());
+        updateUI(); updatePartyList();
+    }
+
+    function updatePartyList() {
+        const list = document.getElementById("partyList");
+        list.innerHTML = "";
+        myGirls.sort((a,b) => b.atk - a.atk).forEach(char => {
+            const card = document.createElement("div");
+            card.className = `char-card ${char.rarity.toLowerCase()} ${selectedIds.includes(char.id) ? 'selected' : ''}`;
+            card.innerHTML = `
+                <div style="font-size:10px; font-weight:bold;">${char.rarity}</div>
+                ${drawHighResGirl(char.color, char.eye, char.rarity==="SSR")}
+                <div style="font-size:11px; margin-top:5px; height:2.5em; overflow:hidden;"><b>${char.name}</b></div>
+                <div class="stat-text">ATK: ${char.atk}</div>
+            `;
+            card.onclick = () => toggleSelect(char);
+            list.appendChild(card);
+        });
+    }
+
+    function toggleSelect(char) {
+        const idx = selectedIds.indexOf(char.id);
+        if(idx > -1) selectedIds.splice(idx, 1);
+        else if(selectedIds.length < 3) selectedIds.push(char.id);
+        updateUI(); updatePartyList();
+    }
+
+    function updateUI() {
+        document.getElementById("money").innerText = money;
+        const b = bosses[Math.min(bossStep, 3)];
+        document.getElementById("bossName").innerText = b.name;
+        document.getElementById("bossAtk").innerText = b.atk;
+        document.getElementById("bossVisual").innerHTML = `<svg viewBox="0 0 64 64" width="100" height="100"><rect x="10" y="10" width="44" height="44" fill="${b.color}" stroke="#fff" stroke-width="2"/><rect x="20" y="25" width="6" height="6" fill="#000"/><rect x="38" y="25" width="6" height="6" fill="#000"/></svg>`;
+        
+        const slots = document.getElementById("party-slots");
+        slots.innerHTML = "";
+        let total = 0;
+        selectedIds.forEach(id => {
+            const c = myGirls.find(g => g.id === id);
+            total += c.atk;
+            slots.innerHTML += `<div style="font-size:10px;">${drawHighResGirl(c.color, c.eye, c.rarity==="SSR")}${c.name}</div>`;
+        });
+        document.getElementById("totalAtk").innerText = total;
+        document.getElementById("battleBtn").disabled = selectedIds.length !== 3;
+    }
+
+    function startBattle() {
+        const b = bosses[Math.min(bossStep, 3)];
+        const pAtk = parseInt(document.getElementById("totalAtk").innerText);
+        if(pAtk >= b.atk) {
+            alert(`勝利！次なる四天王が現れた！`); bossStep++; money += 2000;
+            if(bossStep >= 4) { alert("完全クリア！魔王を討ち果たしました！"); bossStep = 0; }
+        } else { alert("力及ばず…。もっと個体値の高い子を探そう！"); }
+        updateUI();
+    }
+
+    updateUI();
+</script>
+</body>
+</html>
